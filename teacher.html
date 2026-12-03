@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roots of Rome · Teacher Dashboard</title>
+<style>
+:root{--ink:#2f2118;--ink2:#6a5444;--parch:#f4ead6;--card:#fffaf0;--line:#dcc8a3;--terra:#b04f2a;--terra2:#8a3a1c;--aqua:#2a8ba3;--good:#2f7a3b;--bad:#a3322a;--gold:#c08a1e;
+  --serif:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--sans);color:var(--ink);background:var(--parch);font-size:15px}
+header{background:#3a2519;color:#f8ecd2;padding:10px 20px;border-bottom:3px solid var(--gold);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header b{font-family:var(--serif);font-variant:small-caps;letter-spacing:.1em;font-size:20px}
+header a{color:#f8ecd2}
+main{max-width:1240px;margin:0 auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px;box-shadow:0 4px 16px rgba(90,60,30,.07)}
+h1,h2,h3{font-family:var(--serif);margin:.1em 0 .5em}
+label{display:block;font-weight:600;margin:10px 0 4px}
+input,select{font:inherit;padding:8px 10px;border:2px solid var(--line);border-radius:8px;background:#fff}
+input{width:100%}
+.btn{cursor:pointer;border:none;background:var(--terra);color:#fff;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;box-shadow:0 2px 0 var(--terra2)}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+.btn.on{background:var(--aqua);box-shadow:0 2px 0 #1d6c80;color:#fff;border:none}
+.btn.warn{background:#fff;color:var(--bad);border:1px solid #e3b3ab;box-shadow:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.top{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center}
+@media(max-width:760px){.top{grid-template-columns:1fr}}
+.code{font-family:var(--serif);font-size:64px;font-weight:bold;letter-spacing:.18em;color:var(--terra2);line-height:1}
+.muted{color:var(--ink2)}
+.meter{height:18px;background:#fff;border:1px solid #9cc5cf;border-radius:999px;overflow:hidden}
+.meter span{display:block;height:100%;background:linear-gradient(90deg,#57b6cc,var(--aqua));transition:width .6s}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+.stat{background:var(--parch);border-radius:10px;padding:8px 10px}
+.stat b{display:block;font-size:24px;font-family:var(--serif)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #eadcc2;vertical-align:top}
+th{font-size:13px;color:var(--ink2);cursor:pointer;user-select:none;white-space:nowrap}
+tr:hover td{background:#fff6e4}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#c9b9a0;margin-right:6px}
+.dot.on{background:#35a852}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;background:#efe3cc;font-size:13px}
+.pill.good{background:#e2f2df;color:var(--good)}.pill.mid{background:#fff3cd;color:#8a6400}.pill.low{background:#f9e5df;color:var(--bad)}
+.x{border:none;background:none;color:#b9a184;cursor:pointer;font-size:16px}
+.x:hover{color:var(--bad)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.bar{display:grid;grid-template-columns:170px 1fr 96px;gap:8px;align-items:center;margin:4px 0;font-size:14px}
+.bar .t{height:12px;background:#efe3cc;border-radius:999px;overflow:hidden}
+.bar .t span{display:block;height:100%;background:var(--bad)}
+.feed{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}
+.feed li{padding:5px 0;border-bottom:1px dashed #eadcc2}
+.feed time{color:var(--ink2);font-size:12px;margin-right:6px}
+.join{position:fixed;inset:0;background:#2f1d13;color:#fbefd6;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+.join .code{color:#f2d27a;font-size:clamp(90px,18vw,220px)}
+.join p{font-size:clamp(20px,3vw,34px);margin:10px}
+.hidden{display:none!important}
+.err{background:#f9e5df;border:1px solid #e3b3ab;padding:8px 12px;border-radius:8px}
+.small{font-size:13px}
+</style>
+</head>
+<body>
+<header><b>🏛️ Roots of Rome · Teacher</b><span class="row"><a href="/teacher">My classes</a> · <a href="/" target="_blank">Open student page</a></span></header>
+<main id="app"></main>
+<div id="joinscreen" class="join hidden" onclick="this.classList.add('hidden')"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const LS="rootsOfRome.teacher";
+let D=null, code=null, key=null, timer=null, sortBy="name", needPw=false;
+function myClasses(){try{return JSON.parse(localStorage.getItem(LS)||"[]");}catch(e){return [];}}
+function saveClasses(a){try{localStorage.setItem(LS,JSON.stringify(a.slice(0,40)));}catch(e){}}
+async function api(path,body){
+  const r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  let j={};try{j=await r.json();}catch(e){}
+  if(!r.ok){const e=new Error(j.error||("Error "+r.status)); e.status=r.status; throw e;} return j;
+}
+function studentURL(){return location.origin+"/?code="+code;}
+
+/* ---------- home ---------- */
+async function viewHome(msg){
+  clearInterval(timer);
+  try{const p=await api("/api/ping");needPw=!!p.needPassword;}catch(e){}
+  const list=myClasses();
+  $("#app").innerHTML=`<div class="grid2">
+   <div class="card"><h2>Start a class</h2>
+     <p class="muted">Each class period gets its own 4-letter code. Students go to the student page and type the code.</p>
+     ${msg?`<p class="err">${esc(msg)}</p>`:""}
+     <label>Class period</label><input id="period" placeholder="e.g. Period 3" maxlength="24">
+     <label>Your name (optional)</label><input id="tname" placeholder="e.g. Mr. Brass" maxlength="24">
+     ${needPw?`<label>Teacher password</label><input id="pw" type="password">`:""}
+     <p><button class="btn" id="create">Create class code</button></p>
+   </div>
+   <div class="card"><h2>My classes</h2>
+     ${list.length?`<table><tr><th>Code</th><th>Period</th><th>Created</th><th></th></tr>${list.map((c,i)=>`<tr><td><b>${esc(c.code)}</b></td><td>${esc(c.period)}</td><td class="muted">${new Date(c.created).toLocaleDateString()}</td>
+       <td><button class="btn ghost" data-open="${i}">Open</button> <button class="x" title="Remove from this list" data-forget="${i}">✕</button></td></tr>`).join("")}</table>
+       <p class="small muted">Saved in this browser only. Bookmark a class's dashboard to open it on another computer.</p>`
+     :`<p class="muted">No classes yet on this computer.</p>`}
+   </div></div>
+   <div class="card"><h3>How it works</h3><ol>
+     <li>Create a code for each class period and put the join screen on the projector.</li>
+     <li>Students open the student page, type the code and their name, and get a <b>random role</b> (senator, merchant, legionary, priest, scribe, engineer, baker or charioteer).</li>
+     <li>They explore Rome, decode Latin roots to make good choices, collect tesserae and clues, and solve the mystery of the stolen water. Every right answer fills the <b>Class Aqueduct</b>.</li>
+     <li>Each student finishes with a 10-question Final Exam. Watch progress live here and download a spreadsheet (CSV) of results for your gradebook.</li></ol></div>`;
+  $("#create").onclick=create;
+  document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{const c=myClasses()[+b.dataset.open];location.hash="code="+c.code+"&key="+c.key;});
+  document.querySelectorAll("[data-forget]").forEach(b=>b.onclick=()=>{if(!confirm("Remove this class from your list? (Students' results stay on the server for 30 days.)"))return;const a=myClasses();a.splice(+b.dataset.forget,1);saveClasses(a);viewHome();});
+}
+async function create(){
+  const period=$("#period").value.trim();
+  if(!period){alert("Type a class period name first.");return;}
+  try{
+    const j=await api("/api/class",{period,teacher:$("#tname").value.trim(),password:$("#pw")?$("#pw").value:""});
+    const a=myClasses(); a.unshift({code:j.code,key:j.key,period:j.period,teacher:$("#tname").value.trim(),created:Date.now()}); saveClasses(a);
+    location.hash="code="+j.code+"&key="+j.key;
+  }catch(e){viewHome(e.message);}
+}
+
+/* ---------- dashboard ---------- */
+let restoring=false, restoredNote=false;
+async function load(){
+  try{ D=await api(`/api/class/${code}/dash?key=${encodeURIComponent(key)}`); renderDash(); }
+  catch(e){
+    if(e.status===404 && !restoring){
+      // The server restarted and lost this class: rebuild it from this browser's saved key.
+      restoring=true;
+      const saved=myClasses().find(c=>c.code===code)||{};
+      try{ await api("/api/class",{restore:{code,key,period:saved.period&&saved.period[0]!=="("?saved.period:"",teacher:saved.teacher||""}}); restoredNote=true; restoring=false; return load(); }
+      catch(e2){ restoring=false; }
+    }
+    clearInterval(timer); viewHome(e.message+". The class may have expired.");
+  }
+}
+async function control(action,value){
+  try{ D=await api(`/api/class/${code}/control`,{key,action,value}); renderDash(); }catch(e){alert(e.message);}
+}
+function accPill(c,a){ if(!a) return `<span class="pill">—</span>`; const p=Math.round(c/a*100); return `<span class="pill ${p>=80?"good":p>=60?"mid":"low"}">${c}/${a} · ${p}%</span>`; }
+function sorted(list){
+  const f={name:(a,b)=>a.name.localeCompare(b.name),role:(a,b)=>a.role.localeCompare(b.role)||a.name.localeCompare(b.name),
+    acc:(a,b)=>(b.attempts?b.correct/b.attempts:-1)-(a.attempts?a.correct/a.attempts:-1),quiz:(a,b)=>((b.quiz&&b.quiz.score)||-1)-((a.quiz&&a.quiz.score)||-1),
+    tess:(a,b)=>b.tesserae-a.tesserae,fama:(a,b)=>b.fama-a.fama,where:(a,b)=>a.where.localeCompare(b.where)}[sortBy]||((a,b)=>0);
+  return list.slice().sort(f);
+}
+function renderDash(){
+  const s=D.settings, P=D.players;
+  const online=P.filter(p=>p.active).length, finished=P.filter(p=>p.finished).length, quizzed=P.filter(p=>p.quiz);
+  const tc=P.reduce((t,p)=>t+p.correct,0), ta=P.reduce((t,p)=>t+p.attempts,0);
+  const avgQuiz=quizzed.length?(quizzed.reduce((t,p)=>t+p.quiz.score/p.quiz.total,0)/quizzed.length*10).toFixed(1):"—";
+  const tog=(act,on,label,onLabel)=>`<button class="btn ${on?"on":"ghost"}" data-act="${act}" data-val="${on?0:1}">${on?onLabel:label}</button>`;
+  $("#app").innerHTML=`
+  <div class="card top">
+    <div><div class="muted">Class code</div><div class="code">${esc(D.code)}</div><div class="muted">${esc(D.period)}${D.teacher?" · "+esc(D.teacher):""}</div></div>
+    <div>
+      <div class="row" style="margin-bottom:10px"><span>Students join at <b>${esc(location.origin)}</b> with code <b>${esc(D.code)}</b></span>
+        <button class="btn ghost" id="showjoin">📽️ Show join screen</button><button class="btn ghost" id="copylink">🔗 Copy student link</button></div>
+      <div class="row"><b>💧 Class Aqueduct</b><span class="muted">${D.water}% full</span></div>
+      <div class="meter"><span style="width:${D.water}%"></span></div>
+      <div class="stats">
+        <div class="stat"><b>${P.length}</b>students joined</div><div class="stat"><b>${online}</b>online now</div>
+        <div class="stat"><b>${ta?Math.round(tc/ta*100)+"%":"—"}</b>class accuracy</div><div class="stat"><b>${finished}</b>finished the story</div>
+        <div class="stat"><b>${avgQuiz}</b>avg exam (of 10)</div></div>
+    </div>
+  </div>
+  <div class="card"><div class="row">
+    ${tog("pause",s.paused,"⏸ Pause everyone","▶ Resume game")}
+    ${tog("quizNow",s.quizNow,"📝 Send all to Final Exam","📝 Final Exam is open (click to stop sending)")}
+    ${tog("lock",s.locked,"🔓 Joining open","🔒 Joining locked")}
+    ${tog("leaderboard",s.leaderboard,"🏆 Leaderboard off","🏆 Leaderboard on")}
+    <label style="margin:0 0 0 6px">Places to visit before the finale:</label>
+    <select id="need">${[1,2,3,4,5,6,7,8].map(n=>`<option ${n===s.need?"selected":""}>${n}</option>`).join("")}</select>
+    <span style="flex:1"></span>
+    <a class="btn" href="/api/class/${encodeURIComponent(D.code)}/csv?key=${encodeURIComponent(key)}">⬇ Download results (CSV)</a>
+    ${s.ended?`<button class="btn ghost" data-act="reopen" data-val="1">Reopen class</button>`:`<button class="btn warn" data-act="end" data-val="1">End class</button>`}
+  </div>
+  ${restoredNote?`<p class="small" style="margin:8px 0 0;background:#eef6f8;padding:6px 10px;border-radius:8px">🔄 The game server restarted, so this class was restored. Students reappear with their progress as soon as their screens reconnect. Settings went back to defaults, so check them above.</p>`:""}
+  <p class="small muted" style="margin:8px 0 0">${s.ended?"<b>This class has ended.</b> Students were sent to their results screen. ":""}Fewer places = shorter game. With 5 places, most students finish the story in about 30–40 minutes.</p></div>
+  <div class="card"><h2>Students</h2>
+   ${P.length?`<div style="overflow:auto"><table><thead><tr>
+     <th data-sort="name">Name</th><th data-sort="role">Role</th><th data-sort="where">Where</th><th data-sort="tess">Tesserae</th><th data-sort="acc">Story answers</th>
+     <th data-sort="quiz">Final exam</th><th>Roots</th><th data-sort="fama">Fama</th><th>Roots to review</th><th></th></tr></thead><tbody>
+     ${sorted(P).map(p=>`<tr><td><span class="dot ${p.active?"on":""}" title="${p.active?"online":"offline"}"></span>${esc(p.name)}</td>
+       <td>${esc(p.role)}<div class="small muted">${esc(p.cls)}</div></td><td>${esc(p.where)}</td><td>${p.tesserae}${p.finished?" ⛰️":""}</td>
+       <td>${accPill(p.correct,p.attempts)}</td><td>${p.quiz?`<b>${p.quiz.score}/${p.quiz.total}</b>`:'<span class="muted">—</span>'}</td>
+       <td>${p.roots}/26</td><td>${p.fama}</td><td class="small">${esc(p.missed.slice(0,4).join(", "))}${p.missed.length>4?"…":""}</td>
+       <td><button class="x" title="Remove student" data-kick="${esc(p.id)}" data-name="${esc(p.name)}">✕</button></td></tr>`).join("")}
+     </tbody></table></div>`:`<p class="muted">No students yet. Put the join screen up and have students enter code <b>${esc(D.code)}</b>.</p>`}
+  </div>
+  <div class="grid2">
+   <div class="card"><h2>Roots the class is missing</h2>
+     ${D.roots.length?D.roots.slice(0,12).map(r=>`<div class="bar"><span>${esc(r.root)}</span><div class="t"><span style="width:${r.pct}%"></span></div><span class="muted">${r.pct}% wrong</span></div>`).join("")
+       +`<p class="small muted">Based on ${D.roots.reduce((t,r)=>t+r.right+r.wrong,0)} answers (story + Final Exam). Great for a warm-up review tomorrow.</p>`
+     :`<p class="muted">Shows up once students start answering.</p>`}
+   </div>
+   <div class="card"><h2>Rome News (live)</h2><ul class="feed">${D.feed.slice().reverse().map(f=>`<li><time>${new Date(f.t).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</time>${esc(f.msg)}</li>`).join("")}</ul></div>
+  </div>`;
+  document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>{
+    const a=b.dataset.act, v=b.dataset.val==="1";
+    if(a==="end"&&!confirm("End the class? Every student will be sent to their results screen."))return;
+    control(a,v);
+  });
+  $("#need").onchange=e=>control("need",+e.target.value);
+  document.querySelectorAll("[data-kick]").forEach(b=>b.onclick=()=>{if(confirm(`Remove ${b.dataset.name} from the class? Their progress will be deleted.`))control("kick",b.dataset.kick);});
+  document.querySelectorAll("[data-sort]").forEach(th=>th.onclick=()=>{sortBy=th.dataset.sort;renderDash();});
+  $("#showjoin").onclick=showJoin;
+  $("#copylink").onclick=()=>{const u=studentURL();(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>alert("Copied: "+u),()=>prompt("Copy this link:",u));};
+  const js=$("#joinscreen"); if(!js.classList.contains("hidden")) showJoin();
+}
+function showJoin(){
+  const js=$("#joinscreen");
+  js.innerHTML=`<p>Go to <b>${esc(location.host)}</b> and enter code</p><div class="code">${esc(D.code)}</div>
+    <p>${D.players.length} student${D.players.length===1?"":"s"} in Rome · ${esc(D.period)}</p><p style="font-size:16px;opacity:.6">Click anywhere to close</p>`;
+  js.classList.remove("hidden");
+}
+
+/* ---------- routing ---------- */
+function route(){
+  const h=new URLSearchParams(location.hash.slice(1));
+  code=(h.get("code")||"").toUpperCase(); key=h.get("key")||"";
+  clearInterval(timer);
+  if(code&&key){
+    const a=myClasses(); if(!a.some(c=>c.code===code)){a.unshift({code,key,period:"(opened from link)",created:Date.now()});saveClasses(a);}
+    $("#app").innerHTML=`<div class="card">Loading class ${esc(code)}…</div>`;
+    load(); timer=setInterval(load,3000);
+  } else viewHome();
+}
+window.addEventListener("hashchange",route);
+route();
+</script>
+</body>
+</html>

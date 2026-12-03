@@ -1,0 +1,14 @@
+{
+  "name": "roots-of-rome",
+  "version": "1.0.0",
+  "description": "Roots of Rome: a multiplayer Latin root word adventure for 7th grade classrooms",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}
