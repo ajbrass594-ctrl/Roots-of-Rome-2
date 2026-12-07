@@ -57,6 +57,7 @@ tr:hover td{background:#fff6e4}
 .hidden{display:none!important}
 .err{background:#f9e5df;border:1px solid #e3b3ab;padding:8px 12px;border-radius:8px}
 .small{font-size:13px}
+.focusgrid{display:flex;flex-wrap:wrap;gap:6px}.fchip{border:1px solid #d6c7a6;background:#fff;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer}.fchip.on{background:#2f6b3a;border-color:#2f6b3a;color:#fff}
 </style>
 </head>
 <body>
@@ -126,14 +127,15 @@ async function load(){
       // The server restarted and lost this class: rebuild it from this browser's saved key.
       restoring=true;
       const saved=myClasses().find(c=>c.code===code)||{};
-      try{ await api("/api/class",{restore:{code,key,period:saved.period&&saved.period[0]!=="("?saved.period:"",teacher:saved.teacher||""}}); restoredNote=true; restoring=false; return load(); }
+      try{ await api("/api/class",{restore:{code,key,period:saved.period&&saved.period[0]!=="("?saved.period:"",teacher:saved.teacher||"",focus:savedFocus()}}); restoredNote=true; restoring=false; return load(); }
       catch(e2){ restoring=false; }
     }
     clearInterval(timer); viewHome(e.message+". The class may have expired.");
   }
 }
+function savedFocus(){try{return JSON.parse(localStorage.getItem("rr.focus."+code)||"[]");}catch(e){return [];}}
 async function control(action,value){
-  try{ D=await api(`/api/class/${code}/control`,{key,action,value}); renderDash(); }catch(e){alert(e.message);}
+  try{ D=await api(`/api/class/${code}/control`,{key,action,value}); if(action==="focus"){try{localStorage.setItem("rr.focus."+code,JSON.stringify(D.settings.focus||[]));}catch(e){}} renderDash(); }catch(e){alert(e.message);}
 }
 function accPill(c,a){ if(!a) return `<span class="pill">—</span>`; const p=Math.round(c/a*100); return `<span class="pill ${p>=80?"good":p>=60?"mid":"low"}">${c}/${a} · ${p}%</span>`; }
 function sorted(list){
@@ -167,6 +169,7 @@ function renderDash(){
     ${tog("quizNow",s.quizNow,"📝 Send all to Final Exam","📝 Final Exam is open (click to stop sending)")}
     ${tog("lock",s.locked,"🔓 Joining open","🔒 Joining locked")}
     ${tog("leaderboard",s.leaderboard,"🏆 Leaderboard off","🏆 Leaderboard on")}
+    ${tog("mute",s.mute,"🔊 Student sound on","🔇 Student sound off")}
     <label style="margin:0 0 0 6px">Places to visit before the finale:</label>
     <select id="need">${[1,2,3,4,5,6,7,8].map(n=>`<option ${n===s.need?"selected":""}>${n}</option>`).join("")}</select>
     <span style="flex:1"></span>
@@ -175,14 +178,18 @@ function renderDash(){
   </div>
   ${restoredNote?`<p class="small" style="margin:8px 0 0;background:#eef6f8;padding:6px 10px;border-radius:8px">🔄 The game server restarted, so this class was restored. Students reappear with their progress as soon as their screens reconnect. Settings went back to defaults, so check them above.</p>`:""}
   <p class="small muted" style="margin:8px 0 0">${s.ended?"<b>This class has ended.</b> Students were sent to their results screen. ":""}Fewer places = shorter game. With 5 places, most students finish the story in about 30–40 minutes.</p></div>
+  <div class="card"><h2>🎯 Focus roots</h2>
+   <p class="small muted" style="margin:0 0 8px">Pick up to 8 roots your class is studying this week. The game asks about them much more often (in shops, jobs, studying and letters), and one becomes each day's "root of the day". ${(s.focus||[]).length?`<b>${s.focus.length} picked.</b> <button class="btn ghost" id="clearFocus" style="padding:2px 10px">Clear</button>`:"None picked: the game uses all 26 roots evenly."}</p>
+   <div class="focusgrid">${(D.allRoots||[]).map(r=>`<button class="fchip ${(s.focus||[]).includes(r.k)?"on":""}" data-focus="${esc(r.k)}">${esc(r.label)}</button>`).join("")}</div>
+  </div>
   <div class="card"><h2>Students</h2>
    ${P.length?`<div style="overflow:auto"><table><thead><tr>
-     <th data-sort="name">Name</th><th data-sort="role">Role</th><th data-sort="where">Where</th><th data-sort="tess">Tesserae</th><th data-sort="acc">Story answers</th>
-     <th data-sort="quiz">Final exam</th><th>Roots</th><th data-sort="fama">Fama</th><th>Roots to review</th><th></th></tr></thead><tbody>
+     <th data-sort="name">Name</th><th data-sort="role">Role</th><th data-sort="where">Where</th><th data-sort="tess">Tesserae</th><th data-sort="acc">Root answers</th>
+     <th data-sort="quiz">Final exam</th><th>Roots</th><th data-sort="fama">Fama</th><th title="Days lived in Rome, work shifts, friends, wishes done today, chariot races and Root Stones found">Life in Rome</th><th>Roots to review</th><th></th></tr></thead><tbody>
      ${sorted(P).map(p=>`<tr><td><span class="dot ${p.active?"on":""}" title="${p.active?"online":"offline"}"></span>${esc(p.name)}</td>
        <td>${esc(p.role)}<div class="small muted">${esc(p.cls)}</div></td><td>${esc(p.where)}</td><td>${p.tesserae}${p.finished?" ⛰️":""}</td>
        <td>${accPill(p.correct,p.attempts)}</td><td>${p.quiz?`<b>${p.quiz.score}/${p.quiz.total}</b>`:'<span class="muted">—</span>'}</td>
-       <td>${p.roots}/26</td><td>${p.fama}</td><td class="small">${esc(p.missed.slice(0,4).join(", "))}${p.missed.length>4?"…":""}</td>
+       <td>${p.roots}/26</td><td>${p.fama}</td><td class="small">${p.life?`Day ${p.life.day} · ${p.life.jobs} shifts<br>${p.life.friends} friends · ${p.life.wishes}/3 wishes${p.life.races?`<br>🏇 ${p.life.races} races · ${p.life.wins} wins`:""}${p.life.stones?`<br>🪨 ${p.life.stones}/26 stones`:""}`:"—"}</td><td class="small">${esc(p.missed.slice(0,4).join(", "))}${p.missed.length>4?"…":""}</td>
        <td><button class="x" title="Remove student" data-kick="${esc(p.id)}" data-name="${esc(p.name)}">✕</button></td></tr>`).join("")}
      </tbody></table></div>`:`<p class="muted">No students yet. Put the join screen up and have students enter code <b>${esc(D.code)}</b>.</p>`}
   </div>
@@ -200,6 +207,8 @@ function renderDash(){
     control(a,v);
   });
   $("#need").onchange=e=>control("need",+e.target.value);
+  document.querySelectorAll("[data-focus]").forEach(b=>b.onclick=()=>{const f=new Set(D.settings.focus||[]),k=b.dataset.focus; if(f.has(k))f.delete(k); else { if(f.size>=8){alert("You can pick up to 8 focus roots.");return;} f.add(k);} control("focus",[...f]);});
+  const cf=$("#clearFocus"); if(cf) cf.onclick=()=>control("focus",[]);
   document.querySelectorAll("[data-kick]").forEach(b=>b.onclick=()=>{if(confirm(`Remove ${b.dataset.name} from the class? Their progress will be deleted.`))control("kick",b.dataset.kick);});
   document.querySelectorAll("[data-sort]").forEach(th=>th.onclick=()=>{sortBy=th.dataset.sort;renderDash();});
   $("#showjoin").onclick=showJoin;

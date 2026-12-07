@@ -106,7 +106,9 @@ function rootStats(c) {
 // and the teacher's browser keeps the class key, so a lost class is rebuilt as people reconnect.
 function newClass(code, extra) {
   return Object.assign({ code, key: null, period: 'Class', teacher: '', created: Date.now(), players: {}, feed: [], milestone: 0, need: 5,
-    paused: false, quizNow: false, locked: false, leaderboard: false, ended: false }, extra || {});
+    paused: false, quizNow: false, locked: false, leaderboard: false, ended: false, focus: [], mute: false }, extra || {});
+}
+function cleanFocus(a) { return Array.isArray(a) ? [...new Set(a.map(String).filter(k => ROOT_LABEL[k]))].slice(0, 8) : [];
 }
 const validState = st => st && typeof st === 'object' && ROLES[st.role] && cleanName(st.name);
 function ensureClass(code, st) {
@@ -169,6 +171,7 @@ function summary(p) {
     where: placeLabel(p), active: active(p), lastSeen: p.lastSeen,
     correct: s.correct || 0, attempts: s.attempts || 0, fama: s.fama || 0, denarii: s.denarii || 0,
     tesserae: (s.tesserae || []).length, roots: Object.keys(s.roots || {}).length,
+    life: { day: s.day || 1, jobs: s.jobs || 0, chats: s.chats || 0, friends: Object.values(s.friends || {}).filter(v => v >= 30).length, wishes: (s.wishes || []).filter(w => w.done).length, races: (s.raceStats && +s.raceStats.run) || 0, wins: (s.raceStats && +s.raceStats.wins) || 0, stones: Object.keys(s.stones || {}).length },
     forge: s.forgeRight || 0, hints: s.hints || 0, quiz: q, finished: !!s.finished, done: s.phase === 'results',
     missed
   };
@@ -184,7 +187,7 @@ function studentView(c, p) {
   }
   const view = {
     water: waterPct(c), milestone: c.milestone || 0, feed: c.feed.slice(-6), here: here.slice(0, 8), crowd,
-    paused: !!c.paused, quizNow: !!c.quizNow, ended: !!c.ended, need: c.need || 5, period: c.period
+    paused: !!c.paused, quizNow: !!c.quizNow, ended: !!c.ended, need: c.need || 5, period: c.period, focus: c.focus || [], mute: !!c.mute
   };
   if (c.leaderboard) {
     view.leaderboard = players(c).map(o => ({ name: o.name, role: ROLES[o.role], fama: (o.state && o.state.fama) || 0 }))
@@ -199,7 +202,8 @@ function dashboard(c) {
   })).sort((a, b) => b.pct - a.pct || b.wrong - a.wrong);
   return {
     code: c.code, period: c.period, teacher: c.teacher, created: c.created,
-    settings: { paused: !!c.paused, quizNow: !!c.quizNow, locked: !!c.locked, leaderboard: !!c.leaderboard, need: c.need || 5, ended: !!c.ended },
+    settings: { paused: !!c.paused, quizNow: !!c.quizNow, locked: !!c.locked, leaderboard: !!c.leaderboard, need: c.need || 5, ended: !!c.ended, focus: c.focus || [], mute: !!c.mute },
+    allRoots: Object.entries(ROOT_LABEL).map(([k, label]) => ({ k, label })),
     water: waterPct(c), milestone: c.milestone || 0, players: list, roots, feed: c.feed.slice(-25)
   };
 }
@@ -241,6 +245,7 @@ async function handleApi(req, res, url) {
       c.key = String(r.key);
       if (r.period && (!c.period || c.period === 'Class' || c.restored)) c.period = cleanName(r.period);
       if (r.teacher) c.teacher = cleanName(r.teacher);
+      if (Array.isArray(r.focus) && !(c.focus || []).length) c.focus = cleanFocus(r.focus);
       markDirty();
       return sendJSON(res, 200, { code: c.code, key: c.key, period: c.period, restored: true });
     }
@@ -271,6 +276,7 @@ async function handleApi(req, res, url) {
       const v = b.value;
       switch (b.action) {
         case 'pause': c.paused = !!v; break;
+        case 'mute': c.mute = !!v; break;
         case 'quizNow': c.quizNow = !!v; if (v) pushFeed(c, '📝 Your teacher opened the Final Exam for everyone.'); break;
         case 'lock': c.locked = !!v; break;
         case 'leaderboard': c.leaderboard = !!v; break;
@@ -278,6 +284,7 @@ async function handleApi(req, res, url) {
         case 'end': c.ended = true; c.paused = false; break;
         case 'reopen': c.ended = false; break;
         case 'kick': delete c.players[v]; break;
+        case 'focus': { c.focus = cleanFocus(v); const last = c.feed[c.feed.length - 1]; if (last && String(last.msg).startsWith('🎯')) c.feed.pop(); if (c.focus.length) pushFeed(c, `🎯 Your teacher picked this week's focus roots: ${c.focus.map(k => ROOT_LABEL[k]).join(', ')}`); break; }
         default: return sendJSON(res, 400, { error: 'Unknown action' });
       }
       markDirty();
@@ -323,6 +330,48 @@ async function handleApi(req, res, url) {
     const now = Date.now(), out = [];
     for (const o of players(c)) if (o.id !== p.id && o.pos && now - o.pos.t < 8000) out.push({ id: o.id, name: o.name, role: o.role, x: o.pos.x, z: o.pos.z, ry: o.pos.ry });
     return sendJSON(res, 200, { others: out });
+  }
+
+  // Student: chariot races at the Circus Maximus (one race at a time per class; up to 4 racers)
+  if (parts[1] === 'race' && method === 'POST') {
+    const b = await readBody(req);
+    const c = classes[String(b.code || '').toUpperCase()];
+    const p = c && c.players[b.id];
+    if (!c || !p) return sendJSON(res, 404, { error: 'Not found' });
+    p.lastSeen = Date.now();
+    const now = Date.now(), FACS = ['red', 'blue', 'green', 'white'];
+    let r = c.race;
+    const view = () => ({ rid: r.rid, now, startAt: r.startAt, seed: r.seed, done: !!r.done,
+      racers: Object.entries(r.racers).map(([id, o]) => ({ id, name: o.name, fac: o.fac, d: o.d, lane: o.lane, fin: o.fin, dnf: !!o.dnf })) });
+    const finishIfDone = () => {
+      const list = Object.values(r.racers);
+      if (!r.done && list.length && (list.every(o => o.fin != null || o.dnf) || now > r.startAt + 150000)) {
+        r.done = true;
+        const ranked = list.filter(o => o.fin != null).sort((a, b2) => a.fin - b2.fin);
+        if (ranked.length) pushFeed(c, `🏁 Chariot race at the Circus Maximus! Winner: ${ranked[0].name} (${(ranked[0].fin / 1000).toFixed(1)} s)` + (ranked.length > 1 ? `, then ${ranked.slice(1).map(o => o.name).join(', ')}` : ''));
+      }
+    };
+    if (parts[2] === 'join') {
+      if (r && !r.done && now > r.startAt + 150000) finishIfDone();
+      if (!r || r.done) r = c.race = { rid: Math.random().toString(36).slice(2, 9), startAt: now + 15000, seed: Math.floor(Math.random() * 1e6), racers: {}, done: false };
+      if (r.racers[p.id]) return sendJSON(res, 200, view());
+      if (now >= r.startAt - 3000) return sendJSON(res, 200, { busy: true, wait: Math.max(5, Math.round((r.startAt + 75000 - now) / 1000)) });
+      const n = Object.keys(r.racers).length; if (n >= 4) return sendJSON(res, 200, { busy: true, wait: Math.max(5, Math.round((r.startAt + 75000 - now) / 1000)) });
+      r.racers[p.id] = { name: p.name, fac: FACS[n], d: 0, lane: 1, fin: null };
+      if (n === 0) pushFeed(c, `🏇 ${p.name} is waiting at the Circus Maximus starting gates. Join the chariot race!`);
+      if (n + 1 >= 4) r.startAt = Math.min(r.startAt, now + 4000);
+      return sendJSON(res, 200, view());
+    }
+    if (!r || r.rid !== b.rid || !r.racers[p.id]) return sendJSON(res, 200, { gone: true });
+    const me = r.racers[p.id];
+    if (parts[2] === 'leave') { if (now < r.startAt) delete r.racers[p.id]; else if (me.fin == null) me.dnf = true; finishIfDone(); return sendJSON(res, 200, { ok: true }); }
+    if (parts[2] === 'pos') {
+      me.d = Math.max(0, Math.min(5000, +b.d || 0)); me.lane = Math.max(0, Math.min(2, +b.lane || 0));
+      if (b.fin != null && me.fin == null && now >= r.startAt) me.fin = Math.max(1000, Math.min(600000, +b.fin || 0));
+      finishIfDone();
+      return sendJSON(res, 200, view());
+    }
+    return sendJSON(res, 404, { error: 'Not found' });
   }
 
   // Student: progress + live info
@@ -390,7 +439,7 @@ function helpPage(res, reqPath) {
 <p><b>To fix it:</b> on GitHub, open your repository, choose <b>Add file → Upload files</b>, and upload the missing files (anywhere in the repository is fine). Render will update by itself in a few minutes.</p></body>`);
 }
 function serveStatic(req, res, url) {
-  let p = decodeURIComponent(url.pathname);
+  let p; try { p = decodeURIComponent(url.pathname); } catch (e) { res.writeHead(400); return res.end('Bad address'); }
   if (p === '/' || p === '') p = '/index.html';
   if (p === '/teacher' || p === '/teacher/') p = '/teacher.html';
   if (p.includes('\0')) { res.writeHead(400); return res.end(); }
@@ -407,8 +456,11 @@ function serveStatic(req, res, url) {
   });
 }
 
+process.on('uncaughtException', e => console.error('Kept running after an error:', e));
+process.on('unhandledRejection', e => console.error('Kept running after an error:', e));
 http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  let url;
+  try { url = new URL(req.url, 'http://localhost'); } catch (e) { res.writeHead(400); return res.end('Bad address'); }
   try {
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
