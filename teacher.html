@@ -170,6 +170,7 @@ function renderDash(){
     ${tog("lock",s.locked,"🔓 Joining open","🔒 Joining locked")}
     ${tog("leaderboard",s.leaderboard,"🏆 Leaderboard off","🏆 Leaderboard on")}
     ${tog("mute",s.mute,"🔊 Student sound on","🔇 Student sound off")}
+    ${tog("nofest",s.nofest,"🕯️ Saturnalia festival on (December)","🕯️ Saturnalia festival off")}
     <label style="margin:0 0 0 6px">Places to visit before the finale:</label>
     <select id="need">${[1,2,3,4,5,6,7,8].map(n=>`<option ${n===s.need?"selected":""}>${n}</option>`).join("")}</select>
     <span style="flex:1"></span>
@@ -196,7 +197,8 @@ function renderDash(){
   <div class="grid2">
    <div class="card"><h2>Roots the class is missing</h2>
      ${D.roots.length?D.roots.slice(0,12).map(r=>`<div class="bar"><span>${esc(r.root)}</span><div class="t"><span style="width:${r.pct}%"></span></div><span class="muted">${r.pct}% wrong</span></div>`).join("")
-       +`<p class="small muted">Based on ${D.roots.reduce((t,r)=>t+r.right+r.wrong,0)} answers (story + Final Exam). Great for a warm-up review tomorrow.</p>`
+       +`<p class="small muted">Based on ${D.roots.reduce((t,r)=>t+r.right+r.wrong,0)} answers (story, life in Rome, races and Final Exam). Great for a warm-up review tomorrow.</p>`
+       +(D.roots.filter(r=>r.wrong>0).length?`<button class="btn" id="reteach">${(n=>n===1?"🎯 Make the hardest root a focus root":`🎯 Make the ${n} hardest roots my focus roots`)(Math.min(5,D.roots.filter(r=>r.wrong>0).length))}</button> <span class="small muted">The game will ask about them much more often.</span>`:"")
      :`<p class="muted">Shows up once students start answering.</p>`}
    </div>
    <div class="card"><h2>Rome News (live)</h2><ul class="feed">${D.feed.slice().reverse().map(f=>`<li><time>${new Date(f.t).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</time>${esc(f.msg)}</li>`).join("")}</ul></div>
@@ -209,6 +211,7 @@ function renderDash(){
   $("#need").onchange=e=>control("need",+e.target.value);
   document.querySelectorAll("[data-focus]").forEach(b=>b.onclick=()=>{const f=new Set(D.settings.focus||[]),k=b.dataset.focus; if(f.has(k))f.delete(k); else { if(f.size>=8){alert("You can pick up to 8 focus roots.");return;} f.add(k);} control("focus",[...f]);});
   const cf=$("#clearFocus"); if(cf) cf.onclick=()=>control("focus",[]);
+  const rt=$("#reteach"); if(rt) rt.onclick=()=>control("focus",D.roots.filter(r=>r.wrong>0&&r.k).slice(0,5).map(r=>r.k));
   document.querySelectorAll("[data-kick]").forEach(b=>b.onclick=()=>{if(confirm(`Remove ${b.dataset.name} from the class? Their progress will be deleted.`))control("kick",b.dataset.kick);});
   document.querySelectorAll("[data-sort]").forEach(th=>th.onclick=()=>{sortBy=th.dataset.sort;renderDash();});
   $("#showjoin").onclick=showJoin;

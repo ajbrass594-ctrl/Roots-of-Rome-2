@@ -106,7 +106,7 @@ function rootStats(c) {
 // and the teacher's browser keeps the class key, so a lost class is rebuilt as people reconnect.
 function newClass(code, extra) {
   return Object.assign({ code, key: null, period: 'Class', teacher: '', created: Date.now(), players: {}, feed: [], milestone: 0, need: 5,
-    paused: false, quizNow: false, locked: false, leaderboard: false, ended: false, focus: [], mute: false }, extra || {});
+    paused: false, quizNow: false, locked: false, leaderboard: false, ended: false, focus: [], mute: false, nofest: false }, extra || {});
 }
 function cleanFocus(a) { return Array.isArray(a) ? [...new Set(a.map(String).filter(k => ROOT_LABEL[k]))].slice(0, 8) : [];
 }
@@ -187,7 +187,7 @@ function studentView(c, p) {
   }
   const view = {
     water: waterPct(c), milestone: c.milestone || 0, feed: c.feed.slice(-6), here: here.slice(0, 8), crowd,
-    paused: !!c.paused, quizNow: !!c.quizNow, ended: !!c.ended, need: c.need || 5, period: c.period, focus: c.focus || [], mute: !!c.mute
+    paused: !!c.paused, quizNow: !!c.quizNow, ended: !!c.ended, need: c.need || 5, period: c.period, focus: c.focus || [], mute: !!c.mute, nofest: !!c.nofest
   };
   if (c.leaderboard) {
     view.leaderboard = players(c).map(o => ({ name: o.name, role: ROLES[o.role], fama: (o.state && o.state.fama) || 0 }))
@@ -198,11 +198,11 @@ function studentView(c, p) {
 function dashboard(c) {
   const list = players(c).map(summary).sort((a, b) => a.name.localeCompare(b.name));
   const roots = Object.entries(rootStats(c)).map(([k, v]) => ({
-    root: ROOT_LABEL[k] || k, right: v.right, wrong: v.wrong, pct: Math.round(v.wrong / Math.max(1, v.right + v.wrong) * 100)
+    k, root: ROOT_LABEL[k] || k, right: v.right, wrong: v.wrong, pct: Math.round(v.wrong / Math.max(1, v.right + v.wrong) * 100)
   })).sort((a, b) => b.pct - a.pct || b.wrong - a.wrong);
   return {
     code: c.code, period: c.period, teacher: c.teacher, created: c.created,
-    settings: { paused: !!c.paused, quizNow: !!c.quizNow, locked: !!c.locked, leaderboard: !!c.leaderboard, need: c.need || 5, ended: !!c.ended, focus: c.focus || [], mute: !!c.mute },
+    settings: { paused: !!c.paused, quizNow: !!c.quizNow, locked: !!c.locked, leaderboard: !!c.leaderboard, need: c.need || 5, ended: !!c.ended, focus: c.focus || [], mute: !!c.mute, nofest: !!c.nofest },
     allRoots: Object.entries(ROOT_LABEL).map(([k, label]) => ({ k, label })),
     water: waterPct(c), milestone: c.milestone || 0, players: list, roots, feed: c.feed.slice(-25)
   };
@@ -277,6 +277,7 @@ async function handleApi(req, res, url) {
       switch (b.action) {
         case 'pause': c.paused = !!v; break;
         case 'mute': c.mute = !!v; break;
+        case 'nofest': c.nofest = !!v; break;
         case 'quizNow': c.quizNow = !!v; if (v) pushFeed(c, '📝 Your teacher opened the Final Exam for everyone.'); break;
         case 'lock': c.locked = !!v; break;
         case 'leaderboard': c.leaderboard = !!v; break;
