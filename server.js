@@ -92,6 +92,7 @@ function waterPct(c) {
   const filled = list.reduce((t, p) => t + ((p.state && p.state.correct) || 0) + 0.5 * ((p.state && p.state.forgeRight) || 0), 0);
   return Math.min(100, Math.round(filled / (n * WATER_PER_STUDENT) * 100));
 }
+const LAUREL_NAMES = new Set(['Root Scholar', 'Grammaticus', 'Codex Complete', 'On Fire', 'Friend of Rome', 'Top of the Career', 'Master of a Skill', 'Champion Charioteer', 'Stone Seeker', 'Domus Deluxe', 'Saturnalia Expert']);
 function rootStats(c) {
   const rs = {};
   for (const p of players(c)) {
@@ -171,7 +172,7 @@ function summary(p) {
     where: placeLabel(p), active: active(p), lastSeen: p.lastSeen,
     correct: s.correct || 0, attempts: s.attempts || 0, fama: s.fama || 0, denarii: s.denarii || 0,
     tesserae: (s.tesserae || []).length, roots: Object.keys(s.roots || {}).length,
-    life: { day: s.day || 1, jobs: s.jobs || 0, chats: s.chats || 0, friends: Object.values(s.friends || {}).filter(v => v >= 30).length, wishes: (s.wishes || []).filter(w => w.done).length, races: (s.raceStats && +s.raceStats.run) || 0, wins: (s.raceStats && +s.raceStats.wins) || 0, stones: Object.keys(s.stones || {}).length },
+    life: { day: s.day || 1, jobs: s.jobs || 0, chats: s.chats || 0, friends: Object.values(s.friends || {}).filter(v => v >= 30).length, wishes: (s.wishes || []).filter(w => w.done).length, races: (s.raceStats && +s.raceStats.run) || 0, wins: (s.raceStats && +s.raceStats.wins) || 0, stones: Object.keys(s.stones || {}).length, laurels: Array.isArray(s.laurels) ? s.laurels.length : 0 },
     forge: s.forgeRight || 0, hints: s.hints || 0, quiz: q, finished: !!s.finished, done: s.phase === 'results',
     missed
   };
@@ -312,7 +313,7 @@ async function handleApi(req, res, url) {
       while (players(c).some(o => o.name.toLowerCase() === finalName.toLowerCase())) finalName = `${name} ${n++}`;
       p = { id: newId(), name: finalName, role: balancedRole(c), joined: Date.now(), lastSeen: Date.now(), state: null };
       c.players[p.id] = p;
-      pushFeed(c, `👋 ${p.name} arrived in Rome as a ${ROLES[p.role]}.`);
+      pushFeed(c, `👋 ${p.name} arrived in Rome as ${/^[AEIOU]/i.test(ROLES[p.role]) ? 'an' : 'a'} ${ROLES[p.role]}.`);
       markDirty();
     }
     p.lastSeen = Date.now();
@@ -392,6 +393,8 @@ async function handleApi(req, res, url) {
         if (Math.random() < 0.5) pushFeed(c, `⚒️ ${p.name} forged the word ${String(ev.w || '').toUpperCase().slice(0, 20)}.`);
       } else if (ev.t === 'finale') {
         pushFeed(c, `⛰️ ${p.name} the ${roleName} caught the water thief at the aqueduct source!`);
+      } else if (ev.t === 'laurel' && LAUREL_NAMES.has(ev.w)) {
+        pushFeed(c, `🏅 ${p.name} earned the laurel “${ev.w}”!`);
       } else if (ev.t === 'quiz') {
         pushFeed(c, `📝 ${p.name} finished the Final Exam.`);
       }

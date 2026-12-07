@@ -190,7 +190,7 @@ function renderDash(){
      ${sorted(P).map(p=>`<tr><td><span class="dot ${p.active?"on":""}" title="${p.active?"online":"offline"}"></span>${esc(p.name)}</td>
        <td>${esc(p.role)}<div class="small muted">${esc(p.cls)}</div></td><td>${esc(p.where)}</td><td>${p.tesserae}${p.finished?" ⛰️":""}</td>
        <td>${accPill(p.correct,p.attempts)}</td><td>${p.quiz?`<b>${p.quiz.score}/${p.quiz.total}</b>`:'<span class="muted">—</span>'}</td>
-       <td>${p.roots}/26</td><td>${p.fama}</td><td class="small">${p.life?`Day ${p.life.day} · ${p.life.jobs} shifts<br>${p.life.friends} friends · ${p.life.wishes}/3 wishes${p.life.races?`<br>🏇 ${p.life.races} races · ${p.life.wins} wins`:""}${p.life.stones?`<br>🪨 ${p.life.stones}/26 stones`:""}`:"—"}</td><td class="small">${esc(p.missed.slice(0,4).join(", "))}${p.missed.length>4?"…":""}</td>
+       <td>${p.roots}/26</td><td>${p.fama}</td><td class="small">${p.life?`Day ${p.life.day} · ${p.life.jobs} shifts<br>${p.life.friends} friends · ${p.life.wishes}/3 wishes${p.life.races?`<br>🏇 ${p.life.races} races · ${p.life.wins} wins`:""}${p.life.stones?`<br>🪨 ${p.life.stones}/26 stones`:""}${p.life.laurels?`<br>🏅 ${p.life.laurels} laurel${p.life.laurels>1?"s":""}`:""}`:"—"}</td><td class="small">${esc(p.missed.slice(0,4).join(", "))}${p.missed.length>4?"…":""}</td>
        <td><button class="x" title="Remove student" data-kick="${esc(p.id)}" data-name="${esc(p.name)}">✕</button></td></tr>`).join("")}
      </tbody></table></div>`:`<p class="muted">No students yet. Put the join screen up and have students enter code <b>${esc(D.code)}</b>.</p>`}
   </div>
