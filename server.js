@@ -163,6 +163,13 @@ function placeLabel(p) {
     default: return 'Choosing role';
   }
 }
+// every root answer in the game (story, life in Rome, races, exam), and roots mastered (the game's ★★★)
+function allAnswers(s) {
+  const R = s.rightR || {}, W = s.missed || {}, num = v => (typeof v === 'number' && isFinite(v) ? v : 0);
+  const right = Object.values(R).reduce((t, v) => t + num(v), 0), wrong = Object.values(W).reduce((t, v) => t + num(v), 0);
+  const mastered = Object.keys(s.roots || {}).filter(k => num(R[k]) >= 4 && num(R[k]) >= 2 * num(W[k])).length;
+  return { allRight: right, allWrong: wrong, mastered };
+}
 function summary(p) {
   const s = p.state || {};
   const q = s.quiz && s.quiz.done ? { score: s.quiz.score, total: s.quiz.qs ? s.quiz.qs.length : 10 } : null;
@@ -174,7 +181,7 @@ function summary(p) {
     tesserae: (s.tesserae || []).length, roots: Object.keys(s.roots || {}).length,
     life: { day: s.day || 1, jobs: s.jobs || 0, chats: s.chats || 0, friends: Object.values(s.friends || {}).filter(v => v >= 30).length, wishes: (s.wishes || []).filter(w => w.done).length, races: (s.raceStats && +s.raceStats.run) || 0, wins: (s.raceStats && +s.raceStats.wins) || 0, stones: Object.keys(s.stones || {}).length, laurels: Array.isArray(s.laurels) ? s.laurels.length : 0 },
     forge: s.forgeRight || 0, hints: s.hints || 0, quiz: q, finished: !!s.finished, done: s.phase === 'results',
-    missed
+    missed, ...allAnswers(s)
   };
 }
 function studentView(c, p) {
@@ -211,11 +218,13 @@ function dashboard(c) {
 function csvCell(v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function toCSV(c) {
   const head = ['Name', 'Role', 'Social class', 'Class period', 'Story correct', 'Story attempts', 'Story accuracy %', 'Final exam score',
-    'Final exam total', 'Tesserae', 'Roots discovered (of 26)', 'Words forged', 'Hints used', 'Fama', 'Denarii', 'Finished story', 'Roots to review', 'Last seen'];
+    'Final exam total', 'Tesserae', 'Roots discovered (of 26)', 'Words forged', 'Hints used', 'Fama', 'Denarii', 'Finished story', 'Roots to review', 'Last seen',
+    'All root answers right', 'All root answers missed', 'Overall accuracy %', 'Roots mastered (of 26)', 'Laurels (of 11)', 'Chariot races won'];
   const rows = players(c).map(summary).sort((a, b) => a.name.localeCompare(b.name)).map(s => [
     s.name, s.role, s.cls, c.period, s.correct, s.attempts, s.attempts ? Math.round(s.correct / s.attempts * 100) : '',
     s.quiz ? s.quiz.score : '', s.quiz ? s.quiz.total : '', s.tesserae, s.roots, s.forge, s.hints, s.fama, s.denarii,
-    s.finished ? 'yes' : 'no', s.missed.join('; '), s.lastSeen ? new Date(s.lastSeen).toLocaleString('en-US') : ''
+    s.finished ? 'yes' : 'no', s.missed.join('; '), s.lastSeen ? new Date(s.lastSeen).toLocaleString('en-US') : '',
+    s.allRight, s.allWrong, s.allRight + s.allWrong ? Math.round(s.allRight / (s.allRight + s.allWrong) * 100) : '', s.mastered, s.life.laurels, s.life.wins
   ]);
   return [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\r\n');
 }
