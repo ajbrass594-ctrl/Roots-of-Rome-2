@@ -103,7 +103,8 @@ async function viewHome(msg){
      <li>Create a code for each class period and put the join screen on the projector.</li>
      <li>Students open the student page, type the code and their name, and get a <b>random role</b> (senator, merchant, legionary, priest, scribe, engineer, baker or charioteer).</li>
      <li>They explore Rome, decode Latin roots to make good choices, collect tesserae and clues, and solve the mystery of the stolen water. Every right answer fills the <b>Class Aqueduct</b>.</li>
-     <li>Each student finishes with a 10-question Final Exam. Watch progress live here and download a spreadsheet (CSV) of results for your gradebook.</li></ol></div>`;
+     <li>Each student finishes with a 10-question Final Exam. Watch progress live here and download a spreadsheet (CSV) of results for your gradebook.</li>
+     <li>Want to play again? Click <b>🔄 Start a new round</b>: everyone starts fresh with a new role and the same code, and earlier results stay in your spreadsheet.</li></ol></div>`;
   $("#create").onclick=create;
   document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{const c=myClasses()[+b.dataset.open];location.hash="code="+c.code+"&key="+c.key;});
   document.querySelectorAll("[data-forget]").forEach(b=>b.onclick=()=>{if(!confirm("Remove this class from your list? (Students' results stay on the server for 30 days.)"))return;const a=myClasses();a.splice(+b.dataset.forget,1);saveClasses(a);viewHome();});
@@ -175,6 +176,7 @@ function renderDash(){
     <select id="need">${[1,2,3,4,5,6,7,8].map(n=>`<option ${n===s.need?"selected":""}>${n}</option>`).join("")}</select>
     <span style="flex:1"></span>
     <a class="btn" href="/api/class/${encodeURIComponent(D.code)}/csv?key=${encodeURIComponent(key)}">⬇ Download results (CSV)</a>
+    <button class="btn" data-act="newround" data-val="1" title="Everyone starts over with a new role, using the same class code">🔄 Start a new round${(s.round||1)>1?` (now round ${s.round})`:""}</button>
     ${s.ended?`<button class="btn ghost" data-act="reopen" data-val="1">Reopen class</button>`:`<button class="btn warn" data-act="end" data-val="1">End class</button>`}
   </div>
   ${restoredNote?`<p class="small" style="margin:8px 0 0;background:#eef6f8;padding:6px 10px;border-radius:8px">🔄 The game server restarted, so this class was restored. Students reappear with their progress as soon as their screens reconnect. Settings went back to defaults, so check them above.</p>`:""}
@@ -205,7 +207,8 @@ function renderDash(){
   </div>`;
   document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>{
     const a=b.dataset.act, v=b.dataset.val==="1";
-    if(a==="end"&&!confirm("End the class? Every student will be sent to their results screen."))return;
+    if(a==="end"&&!confirm("End the class? Every student will be sent to their results screen. (To play again later, use “Start a new round” or make a new class code.)"))return;
+    if(a==="newround"&&!confirm("Start a new round? Every student starts over with a new role, using the same class code. Their results so far stay in your spreadsheet under “Earlier rounds”."))return;
     control(a,v);
   });
   $("#need").onchange=e=>control("need",+e.target.value);

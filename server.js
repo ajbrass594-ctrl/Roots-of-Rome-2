@@ -107,7 +107,7 @@ function rootStats(c) {
 // and the teacher's browser keeps the class key, so a lost class is rebuilt as people reconnect.
 function newClass(code, extra) {
   return Object.assign({ code, key: null, period: 'Class', teacher: '', created: Date.now(), players: {}, feed: [], milestone: 0, need: 5,
-    paused: false, quizNow: false, locked: false, leaderboard: false, ended: false, focus: [], mute: false, nofest: false }, extra || {});
+    paused: false, quizNow: false, locked: false, leaderboard: false, ended: false, focus: [], mute: false, nofest: false, round: 1 }, extra || {});
 }
 function cleanFocus(a) { return Array.isArray(a) ? [...new Set(a.map(String).filter(k => ROOT_LABEL[k]))].slice(0, 8) : [];
 }
@@ -116,7 +116,7 @@ function ensureClass(code, st) {
   code = String(code || '').trim().toUpperCase();
   if (classes[code]) return classes[code];
   if (!/^[A-Z0-9]{4,6}$/.test(code) || !validState(st)) return null;
-  classes[code] = newClass(code, { period: cleanName(st.period) || 'Class', restored: true });
+  classes[code] = newClass(code, { period: cleanName(st.period) || 'Class', restored: true, round: Math.max(1, +st.round || 1) });
   pushFeed(classes[code], '🔄 The class server restarted. Progress is being restored as students reconnect.');
   markDirty();
   return classes[code];
@@ -125,7 +125,7 @@ function ensurePlayer(c, id, st) {
   if (c.players[id]) return c.players[id];
   if (!id || typeof id !== 'string' || id.length > 40 || !validState(st)) return null;
   const p = { id, name: cleanName(st.name), role: st.role, joined: Date.now(), lastSeen: Date.now(), state: st };
-  c.players[id] = p;
+  c.players[id] = p; c.round = Math.max(c.round || 1, +st.round || 1);
   c.milestone = Math.max(c.milestone || 0, Math.floor(waterPct(c) / 25)); // no repeat announcements
   markDirty();
   return p;
@@ -170,6 +170,18 @@ function allAnswers(s) {
   const mastered = Object.keys(s.roots || {}).filter(k => num(R[k]) >= 4 && num(R[k]) >= 2 * num(W[k])).length;
   return { allRight: right, allWrong: wrong, mastered };
 }
+// a fresh start keeps a short record of earlier rounds for the teacher
+function archive(c, p) {
+  if (!p.state || !(p.state.attempts || p.state.quiz)) { p.state = null; return; }
+  const s = summary(p); p.past = Array.isArray(p.past) ? p.past : [];
+  p.past.push({ round: +p.state.round || 1, role: s.role, correct: s.correct, attempts: s.attempts, quiz: s.quiz, roots: s.roots, mastered: s.mastered, at: Date.now() });
+  if (p.past.length > 10) p.past.shift(); p.state = null;
+}
+function newRound(c) {
+  c.round = (c.round || 1) + 1; c.ended = false; c.paused = false; c.quizNow = false; c.milestone = 0; c.race = null;
+  for (const p of players(c)) { archive(c, p); p.role = balancedRole(c); }
+  pushFeed(c, `🔄 Round ${c.round} begins! Everyone starts fresh with a new role. Bona fortuna!`);
+}
 function summary(p) {
   const s = p.state || {};
   const q = s.quiz && s.quiz.done ? { score: s.quiz.score, total: s.quiz.qs ? s.quiz.qs.length : 10 } : null;
@@ -181,7 +193,7 @@ function summary(p) {
     tesserae: (s.tesserae || []).length, roots: Object.keys(s.roots || {}).length,
     life: { day: s.day || 1, jobs: s.jobs || 0, chats: s.chats || 0, friends: Object.values(s.friends || {}).filter(v => v >= 30).length, wishes: (s.wishes || []).filter(w => w.done).length, races: (s.raceStats && +s.raceStats.run) || 0, wins: (s.raceStats && +s.raceStats.wins) || 0, stones: Object.keys(s.stones || {}).length, laurels: Array.isArray(s.laurels) ? s.laurels.length : 0 },
     forge: s.forgeRight || 0, hints: s.hints || 0, quiz: q, finished: !!s.finished, done: s.phase === 'results',
-    missed, ...allAnswers(s)
+    missed, ...allAnswers(s), past: Array.isArray(p.past) ? p.past : []
   };
 }
 function studentView(c, p) {
@@ -195,7 +207,7 @@ function studentView(c, p) {
   }
   const view = {
     water: waterPct(c), milestone: c.milestone || 0, feed: c.feed.slice(-6), here: here.slice(0, 8), crowd,
-    paused: !!c.paused, quizNow: !!c.quizNow, ended: !!c.ended, need: c.need || 5, period: c.period, focus: c.focus || [], mute: !!c.mute, nofest: !!c.nofest
+    paused: !!c.paused, quizNow: !!c.quizNow, ended: !!c.ended, need: c.need || 5, period: c.period, focus: c.focus || [], mute: !!c.mute, nofest: !!c.nofest, round: c.round || 1
   };
   if (c.leaderboard) {
     view.leaderboard = players(c).map(o => ({ name: o.name, role: ROLES[o.role], fama: (o.state && o.state.fama) || 0 }))
@@ -210,7 +222,7 @@ function dashboard(c) {
   })).sort((a, b) => b.pct - a.pct || b.wrong - a.wrong);
   return {
     code: c.code, period: c.period, teacher: c.teacher, created: c.created,
-    settings: { paused: !!c.paused, quizNow: !!c.quizNow, locked: !!c.locked, leaderboard: !!c.leaderboard, need: c.need || 5, ended: !!c.ended, focus: c.focus || [], mute: !!c.mute, nofest: !!c.nofest },
+    settings: { paused: !!c.paused, quizNow: !!c.quizNow, locked: !!c.locked, leaderboard: !!c.leaderboard, need: c.need || 5, ended: !!c.ended, focus: c.focus || [], mute: !!c.mute, nofest: !!c.nofest, round: c.round || 1 },
     allRoots: Object.entries(ROOT_LABEL).map(([k, label]) => ({ k, label })),
     water: waterPct(c), milestone: c.milestone || 0, players: list, roots, feed: c.feed.slice(-25)
   };
@@ -219,12 +231,13 @@ function csvCell(v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? 
 function toCSV(c) {
   const head = ['Name', 'Role', 'Social class', 'Class period', 'Story correct', 'Story attempts', 'Story accuracy %', 'Final exam score',
     'Final exam total', 'Tesserae', 'Roots discovered (of 26)', 'Words forged', 'Hints used', 'Fama', 'Denarii', 'Finished story', 'Roots to review', 'Last seen',
-    'All root answers right', 'All root answers missed', 'Overall accuracy %', 'Roots mastered (of 26)', 'Laurels (of 11)', 'Chariot races won'];
+    'All root answers right', 'All root answers missed', 'Overall accuracy %', 'Roots mastered (of 26)', 'Laurels (of 11)', 'Chariot races won', 'Round', 'Earlier rounds'];
   const rows = players(c).map(summary).sort((a, b) => a.name.localeCompare(b.name)).map(s => [
     s.name, s.role, s.cls, c.period, s.correct, s.attempts, s.attempts ? Math.round(s.correct / s.attempts * 100) : '',
     s.quiz ? s.quiz.score : '', s.quiz ? s.quiz.total : '', s.tesserae, s.roots, s.forge, s.hints, s.fama, s.denarii,
     s.finished ? 'yes' : 'no', s.missed.join('; '), s.lastSeen ? new Date(s.lastSeen).toLocaleString('en-US') : '',
-    s.allRight, s.allWrong, s.allRight + s.allWrong ? Math.round(s.allRight / (s.allRight + s.allWrong) * 100) : '', s.mastered, s.life.laurels, s.life.wins
+    s.allRight, s.allWrong, s.allRight + s.allWrong ? Math.round(s.allRight / (s.allRight + s.allWrong) * 100) : '', s.mastered, s.life.laurels, s.life.wins,
+    c.round || 1, (s.past || []).map(r => `Round ${r.round} (${r.role}): ${r.correct}/${r.attempts} correct${r.quiz ? `, exam ${r.quiz.score}/${r.quiz.total}` : ''}`).join('; ')
   ]);
   return [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\r\n');
 }
@@ -293,6 +306,7 @@ async function handleApi(req, res, url) {
         case 'leaderboard': c.leaderboard = !!v; break;
         case 'need': c.need = Math.max(1, Math.min(8, parseInt(v, 10) || 5)); break;
         case 'end': c.ended = true; c.paused = false; break;
+        case 'newround': newRound(c); break;
         case 'reopen': c.ended = false; break;
         case 'kick': delete c.players[v]; break;
         case 'focus': { c.focus = cleanFocus(v); const last = c.feed[c.feed.length - 1]; if (last && String(last.msg).startsWith('🎯')) c.feed.pop(); if (c.focus.length) pushFeed(c, `🎯 Your teacher picked this week's focus roots: ${c.focus.map(k => ROOT_LABEL[k]).join(', ')}`); break; }
@@ -315,6 +329,10 @@ async function handleApi(req, res, url) {
       // Same name, not currently playing: treat as the same student on a new computer
       p = players(c).find(o => o.name.toLowerCase() === name.toLowerCase() && !active(o));
     }
+    if (b.fresh) {
+      if (c.ended) return sendJSON(res, 404, { error: 'This class has ended. Ask your teacher for a new class code.' });
+      if (p) { archive(c, p); p.role = balancedRole(c); pushFeed(c, `🔄 ${p.name} started a new game as ${/^[AEIOU]/i.test(ROLES[p.role]) ? 'an' : 'a'} ${ROLES[p.role]}.`); markDirty(); }
+    }
     if (!p) {
       if (c.ended) return sendJSON(res, 404, { error: 'This class has ended.' });
       if (c.locked) return sendJSON(res, 403, { error: 'Your teacher has locked this class. Ask them to unlock it.' });
@@ -326,7 +344,7 @@ async function handleApi(req, res, url) {
       markDirty();
     }
     p.lastSeen = Date.now();
-    return sendJSON(res, 200, { id: p.id, name: p.name, role: p.role, code: c.code, period: c.period, need: c.need || 5, state: p.state });
+    return sendJSON(res, 200, { id: p.id, name: p.name, role: p.role, code: c.code, period: c.period, need: c.need || 5, state: p.state, round: c.round || 1, ended: !!c.ended });
   }
 
   // Student: 3D position (shared live so classmates see each other walking around Rome)
@@ -392,9 +410,10 @@ async function handleApi(req, res, url) {
     const p = c && (c.players[b.id] || ensurePlayer(c, b.id, b.state));
     if (!c || !p) return sendJSON(res, 404, { error: 'Not found' });
     p.lastSeen = Date.now();
-    if (b.state && typeof b.state === 'object') { b.state.role = p.role; b.state.name = p.name; p.state = b.state; }
+    const stale = b.state && typeof b.state === 'object' && (+b.state.round || 1) < (c.round || 1);
+    if (b.state && typeof b.state === 'object' && !stale) { b.state.role = p.role; b.state.name = p.name; p.state = b.state; }
     const roleName = ROLES[p.role];
-    for (const ev of Array.isArray(b.events) ? b.events.slice(0, 50) : []) {
+    for (const ev of !stale && Array.isArray(b.events) ? b.events.slice(0, 50) : []) {
       if (!ev || typeof ev !== 'object') continue;
       if (ev.t === 'done' && PLACES[ev.loc]) {
         pushFeed(c, `🧩 ${p.name} the ${roleName} earned a tessera at ${PLACES[ev.loc]}.`);
